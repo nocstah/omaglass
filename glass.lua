@@ -159,9 +159,8 @@ end
 -- Everything that is not a glass pane still goes through Hyprland's blur:
 -- popups, the special workspaces (pads, scratchpad) and the translucent
 -- windows that are not glass (Omarchy's default-opacity rule leaves most
--- windows a few percent see-through). Tuned to sit with the frost. `special`
--- is what frosts the backdrop behind a pad; Hyprland never blurs there
--- without it. ignore_opacity = false weights the blur by the window's own
+-- windows a few percent see-through). Tuned to sit with the frost. `special` stays
+-- off: it frosts and smears the whole desktop behind a pad (2026-10-27). ignore_opacity = false weights the blur by the window's own
 -- alpha, so a 96 % window shows a hint of what is beneath rather than a full
 -- frost. Two passes with xray instead of three: near-identical, measurably
 -- less GPU on dual 4K. A theme that ships its own blur (glass_theme_owned)
@@ -173,7 +172,7 @@ if opt("native_blur", true) and not _G.glass_theme_owned then
     -- texels the glass shader reads inside finalDamage. The "clear" preset
     -- (frost 30, 5 iterations) reads up to 80px past a window's edge; size 8
     -- gave 48px, so edges went stale under motion. 16 gives 96px.
-    enabled = true, special = true, size = 16, passes = 2, xray = true, new_optimizations = true,
+    enabled = true, special = false, size = 16, passes = 2, xray = true, new_optimizations = true,
     ignore_opacity = false, vibrancy = 0.24, vibrancy_darkness = 0.15, noise = 0.015,
     contrast = 1.05, brightness = 1.0, popups = true, popups_ignorealpha = 0.4,
   } } })
