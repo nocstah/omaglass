@@ -12,8 +12,8 @@ layout, glass is about material. Each works without the other.
 
 Two steps. The material is drawn by the [hyprglass](https://github.com/hyprnux/hyprglass)
 Hyprland plugin, which has to be compiled against your Hyprland — `hyprpm`
-does that. Until the two features this plugin relies on are merged upstream,
-use the fork:
+does that. Wallpaper-only glass (x-ray) is upstream since hyprglass v0.10.0;
+the contact shadow is not yet, so until it is, use the fork:
 
 ```bash
 hyprpm add https://github.com/nocstah/hyprglass && hyprpm enable hyprglass
@@ -51,8 +51,11 @@ the plugin removes the loader again.
   windows that are not glass still use Hyprland's blur; the plugin sets it to
   sit with the frost (size 8, two passes, xray, blur behind special
   workspaces). Themes that ship their own blur keep it.
-- **Wallpaper only** (hyprglass x-ray): the glass is sampled from a snapshot of the desktop
+- **Wallpaper only** (hyprglass x-ray, v0.10.0+): the glass is sampled from a snapshot of the desktop
   taken before any window is drawn, so windows underneath never show through.
+  X-ray is a preset setting, so every preset a look uses gets an `<name>_xray`
+  twin and glass windows default to the x-ray one; the shell's layers keep the
+  plain preset and still show the windows under the bar and menus.
 - **Shadows**, three modes. *Contact* (default): one soft shadow system on
   every theme — the focused window gets a plain shadow, an unfocused window
   that lies over another window casts a lighter one there, cut at the

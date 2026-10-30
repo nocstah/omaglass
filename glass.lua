@@ -8,7 +8,8 @@
 --
 -- What it does, on every theme:
 --   * terminals are glass panes (hyprglass_enabled) that sample the
---     wallpaper only (hyprglass x-ray, tag hyprglass_xray; PR #74) and are held
+--     wallpaper only (hyprglass x-ray: every preset gets an "<name>_xray"
+--     twin and the window default is the x-ray one) and are held
 --     compositor-opaque so the glass shows through the terminal's OWN alpha
 --   * chilled windows (Omachill's chillmode tag) are glass too
 --   * fullscreen windows never are
@@ -101,12 +102,13 @@ if opt("terminals", true) then
   -- rules are not.
   rule({ match = { class = TERMINALS }, tag = "-default-opacity", opacity = "1 override 1 override" })
   rule({ match = { class = TERMINALS }, tag = "+hyprglass_enabled" })
-  if background then rule({ match = { class = TERMINALS }, tag = "+hyprglass_xray" }) end
 end
 if opt("chilled", true) then
   rule({ match = { tag = "chillmode" }, tag = "+hyprglass_enabled" })
-  if background then rule({ match = { tag = "chillmode" }, tag = "+hyprglass_xray" }) end
 end
+-- X-ray needs no rule: it is a preset setting since hyprglass v0.10.0, and
+-- with `background` on the window default preset is an x-ray twin (see the
+-- per-window looks below), so a glass window gets it the moment it is glass.
 -- No "+": Hyprland records a rule's tag effect verbatim and, when the rule
 -- stops matching, removes "<effect>*" — so "+hyprglass_disabled" looks for
 -- "+hyprglass_disabled*", never finds it, and the tag outlives fullscreen,
@@ -292,6 +294,32 @@ local READ_CYCLE = { "milky", "solid" }
 local LOOK_CYCLE = { "clear", "pure", "sheer", "native", "contrast", "block" }
 local PRESETS    = { "clear", "sheer", "high_contrast", "glass", "crystal", "pure" }
 
+-- X-ray (sample the wallpaper only) is a preset setting since hyprglass
+-- v0.10.0, so every preset a look can pick gets an "<name>_xray" twin, and
+-- the window default becomes the twin of the default preset: a fresh glass
+-- window (no preset tag) is x-ray from its first frame, with no rule racing
+-- the looks' preset tags. The shell's layers keep naming the plain preset,
+-- so the bar and menus still show the windows under them. A theme that owns
+-- the material can name its own default in _G.glass_default_preset.
+local DEFAULT_PRESET = tostring(_G.glass_default_preset or "clear")
+local function preset_for(name, bg)
+  return (background and bg) and (name .. "_xray") or name
+end
+if HAVE_PLUGIN then
+  local hg = hl.plugin.hyprglass
+  -- Guarded: a hyprglass older than v0.10.0 rejects the xray preset key, and
+  -- that must not stop the looks and keys below from loading.
+  pcall(function()
+    if background then
+      for i = 1, #PRESETS do hg.preset(PRESETS[i] .. "_xray", { inherits = PRESETS[i], xray = true }) end
+      if DEFAULT_PRESET ~= "clear" then
+        hg.preset(DEFAULT_PRESET .. "_xray", { inherits = DEFAULT_PRESET, xray = true })
+      end
+    end
+    hg.config({ default_preset = preset_for(DEFAULT_PRESET, true) })
+  end)
+end
+
 local function tags_of(w)
   local t = w and w.tags
   if type(t) ~= "table" then return {} end
@@ -330,8 +358,11 @@ local function set_look(w, name, quiet)
   local state = look_of(w)
   local prev, next = LOOK[state] or LOOK.glass, LOOK[name] or LOOK.glass
   if state ~= "glass" then tag(w, "-glass_" .. state) end
-  for i = 1, #PRESETS do tag(w, "-hyprglass_preset_" .. PRESETS[i]) end
-  tag(w, "-hyprglass_xray")
+  for i = 1, #PRESETS do
+    tag(w, "-hyprglass_preset_" .. PRESETS[i])
+    tag(w, "-hyprglass_preset_" .. PRESETS[i] .. "_xray")
+  end
+  tag(w, "-hyprglass_xray") -- the pre-v0.10.0 x-ray tag, on windows from an older version
   if next.glass == "off" then
     -- hyprglass withdraws its noblur when disabled; give it a frame before
     -- we set the property ourselves, or its withdrawal clobbers ours.
@@ -343,9 +374,9 @@ local function set_look(w, name, quiet)
     -- out of an off look, before hyprglass is re-enabled and claims it.
     if prev.glass == "off" then prop(w, "no_blur", 0) end
     tag(w, "-hyprglass_disabled")
-    if next.glass ~= "on" then tag(w, "+hyprglass_preset_" .. next.glass) end
+    -- "on" is the default preset, already x-ray (see preset_for above).
+    if next.glass ~= "on" then tag(w, "+hyprglass_preset_" .. preset_for(next.glass, next.bg)) end
   end
-  if next.bg then tag(w, "+hyprglass_xray") end
   foot_alpha(w, next.alpha)
   if name ~= "glass" then tag(w, "+glass_" .. name) end
   if not quiet then notify(name .. " — " .. tostring(w.title or w.class or ""):sub(1, 40)) end
