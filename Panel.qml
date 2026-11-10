@@ -38,7 +38,7 @@ Panel {
     { name: "clear", label: "Clear", text: "The wallpaper sharp through the pane, no frost. Windows beneath never show." },
     { name: "pure", label: "Pure", text: "Super clear: the wallpaper exactly as it is behind the text. No frost, no tint, no terminal background." },
     { name: "sheer", label: "Sheer", text: "The lightest frost; the wallpaper stays recognisable." },
-    { name: "native", label: "Native", text: "Hyprland's own blur instead of the glass — this one shows what is beneath." },
+    { name: "native", label: "Native", text: "The terminal's own see-through look, no tint; only the wallpaper shows behind it." },
     { name: "contrast", label: "Contrast", text: "hyprglass's high-contrast preset: stronger tint, refraction." },
     { name: "block", label: "Block", text: "hyprglass's glass-block preset: lensing and chromatic aberration." },
   ]

@@ -260,6 +260,14 @@ if HAVE_PLUGIN then
                    light = flat, dark = flat }
     for k, v in pairs(flat) do pure[k] = v end
     hg.preset("pure", pure)
+    -- "native": the look of a terminal left to itself (foot's own alpha, the
+    -- wallpaper behind it, no tint), but as glass so x-ray hides the windows
+    -- beneath. Hyprland's own blur can't: its xray only skips TILED windows,
+    -- and ignore_opacity = false lets ~38 % of a floating window beneath show
+    -- through sharp. Unblurred for now: any hyprglass blur_strength > 0 turns
+    -- this backdrop near-black (2026-11-10, under investigation); add the
+    -- blur here once that is fixed.
+    hg.preset("native", { inherits = "pure" })
   end
 end
 
@@ -285,14 +293,14 @@ local LOOK = {
   solid    = { glass = "off",           blur = 0, alpha = 100,     bg = false },
   clear    = { glass = "crystal",       blur = 0, alpha = CLEAR,   bg = true },
   pure     = { glass = "pure",          blur = 0, alpha = 0,       bg = true }, -- super clear: wallpaper and text, nothing else
-  native   = { glass = "off",           blur = 0, alpha = "reset", bg = false },
+  native   = { glass = "native",        blur = 0, alpha = "reset", bg = true  }, -- foot's own look, x-ray
   sheer    = { glass = "sheer",         blur = 0, alpha = "reset", bg = true },
   contrast = { glass = "high_contrast", blur = 0, alpha = "reset", bg = true },
   block    = { glass = "glass",         blur = 0, alpha = "reset", bg = true },
 }
 local READ_CYCLE = { "milky", "solid" }
 local LOOK_CYCLE = { "clear", "pure", "sheer", "native", "contrast", "block" }
-local PRESETS    = { "clear", "sheer", "high_contrast", "glass", "crystal", "pure" }
+local PRESETS    = { "clear", "sheer", "high_contrast", "glass", "crystal", "pure", "native" }
 
 -- X-ray (sample the wallpaper only) is a preset setting since hyprglass
 -- v0.10.0, so every preset a look can pick gets an "<name>_xray" twin, and

@@ -81,7 +81,8 @@ the plugin removes the loader again.
   sharp through the pane, with the terminal's background laid over it at
   `clearAlpha`; pure is super clear: the wallpaper exactly as it is behind the
   text, no frost, no tint and no terminal background at all; sheer the lightest
-  frost; native Hyprland's own blur; contrast and block are hyprglass's
+  frost; native the terminal's own see-through look (its normal alpha, no
+  tint) with x-ray, so floating windows beneath stay hidden; contrast and block are hyprglass's
   built-in presets.
 
 Every option — which windows, the frost, the shadows, the alphas, the keys — is
