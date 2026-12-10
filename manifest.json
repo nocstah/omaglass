@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.nocstah.omaglass",
   "name": "Omaglass",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Ronny Iversen",
   "license": "MIT",
-  "description": "Glass terminals on every theme: frosted panes that sample the wallpaper only, a contact shadow where a pane lies over another window, and per-window looks you can cycle from the bar or a key.",
+  "description": "Glass terminals on every theme: frosted panes that sample the wallpaper only, Hyprland 0.57 blur materials and inner rim glow, a contact shadow where a pane lies over another window, and per-window looks from the bar or a key.",
   "kinds": [
     "service",
     "bar-widget"
@@ -16,7 +16,7 @@
   },
   "barWidget": {
     "displayName": "Omaglass",
-    "description": "Shows the focused window's glass look; click cycles the looks, right-click cycles readability.",
+    "description": "Shows the focused window's glass look; click opens the looks & materials picker, middle-click cycles looks.",
     "category": "Utilities",
     "allowMultiple": false,
     "defaultSection": "right",
@@ -25,27 +25,35 @@
       "background": true,
       "chilled": true,
       "layers": true,
-      "nativeBlur": true,
       "frost": 30,
+      "noWobble": true,
+      "nativeBlur": true,
+      "blurVariant": "kawase",
+      "blurIntensity": 50,
+      "blurAnimate": false,
+      "proportionalBlur": false,
+      "shadows": "contact",
       "shadowRange": 28,
       "shadowStrength": 28,
       "shadowClip": true,
+      "glow": "rim",
+      "glowRange": 12,
+      "glowStrength": 22,
       "alphaLight": 72,
       "alphaDark": 62,
-      "milkyAlpha": 65,
+      "milkyAlpha": 84,
       "clearAlpha": 45,
       "keyReadability": "SUPER + CTRL + G",
       "keyLooks": "SUPER + CTRL + ALT + G",
       "notify": true,
-      "hideWhenIdle": false,
-      "shadows": "contact"
+      "hideWhenIdle": false
     },
     "schema": [
       {
         "key": "terminals",
         "type": "boolean",
         "label": "Terminals are glass",
-        "description": "foot, ghostty, alacritty and kitty windows become glass panes (the pane shows through the terminal's own alpha).",
+        "description": "foot, ghostty, alacritty, kitty, scratch pads and OmaRelay space terminals become glass panes (the pane shows through the terminal's own alpha).",
         "defaultValue": true
       },
       {
@@ -70,21 +78,69 @@
         "defaultValue": true
       },
       {
-        "key": "nativeBlur",
-        "type": "boolean",
-        "label": "Tune Hyprland's own blur",
-        "description": "Hyprland's native blur, behind popups, the pads and translucent windows that are not glass, tuned to sit with the frost: size 8, two passes, xray, blur behind special workspaces. Off leaves your own blur settings alone. A theme that ships its own blur keeps it either way.",
-        "defaultValue": true
-      },
-      {
         "key": "frost",
         "type": "integer",
         "label": "Frost",
-        "description": "Blur strength of the default glass. 30 hides everything behind the pane; 1 keeps the wallpaper recognisable.",
+        "description": "Blur strength of the default hyprglass frost. 30 hides everything behind the pane; 1 keeps the wallpaper recognisable.",
         "min": 0,
         "max": 40,
         "step": 1,
         "defaultValue": 30
+      },
+      {
+        "key": "noWobble",
+        "type": "boolean",
+        "label": "Keep hyprglass panes rigid on wobble",
+        "description": "Exempts hyprglass windows from Hyprland 0.57 window wobble so the flat glass layer never detaches while dragging. Native material looks (Acrylic, Ice, Haze, ...) and Solid still wobble normally.",
+        "defaultValue": true
+      },
+      {
+        "key": "nativeBlur",
+        "type": "boolean",
+        "label": "Tune Hyprland's own blur",
+        "description": "Owns Hyprland's native blur behind popups, non-glass translucent windows, native material looks, and standalone mode when hyprglass is absent. Off leaves your own looknfeel blur alone. A theme that owns its glass keeps it either way.",
+        "defaultValue": true
+      },
+      {
+        "key": "blurVariant",
+        "type": "enum",
+        "label": "Base Hyprland blur (popups & non-glass)",
+        "options": [
+          { "value": "kawase", "label": "Kawase" },
+          { "value": "haze", "label": "Haze" },
+          { "value": "acrylic", "label": "Acrylic" },
+          { "value": "frost", "label": "Ice" },
+          { "value": "prism", "label": "Prism" },
+          { "value": "drops", "label": "Drops" },
+          { "value": "ripple", "label": "Ripple" },
+          { "value": "aurora", "label": "Aurora" }
+        ],
+        "defaultValue": "kawase",
+        "description": "Hyprland 0.57 blur shader used for popups and non-glass windows while terminals use hyprglass. Picking a native material from the Looks page switches terminals and Hyprland live on the spot. Without hyprglass, Kawase upgrades to Acrylic automatically."
+      },
+      {
+        "key": "blurIntensity",
+        "type": "integer",
+        "label": "Material intensity",
+        "description": "Scales optical strength of Hyprland 0.57 blur materials (refraction, bevel width, pearlescent sheen, ripple strength, and tint absorption).",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "defaultValue": 50
+      },
+      {
+        "key": "blurAnimate",
+        "type": "boolean",
+        "label": "Animate Drops & Aurora",
+        "description": "Continuously animates Drops and Aurora. Off freezes them at zero idle GPU cost (Ripple still reacts on click).",
+        "defaultValue": false
+      },
+      {
+        "key": "proportionalBlur",
+        "type": "boolean",
+        "label": "Proportional blur (experimental)",
+        "description": "Enables Hyprland 0.57 proportional blur + shader blur blending for smooth alpha-weighted edges on popups. Leave off if you use a rotated/portrait monitor.",
+        "defaultValue": false
       },
       {
         "key": "shadows",
@@ -105,13 +161,13 @@
           }
         ],
         "defaultValue": "contact",
-        "description": "Contact: one soft shadow system on every theme — the focused window gets a plain shadow of the contact shadow's range at twice its strength, an unfocused window casts one only where it lies over another window, a lone one none. Theme: Hyprland's shadows exactly as the theme sets them, no contact shadow. Flat: no shadows at all."
+        "description": "Contact: one soft shadow system on every theme — the focused window gets a wide soft glow (2.5× range, 1.5× strength capped at 85%), an unfocused window casts a contact shadow only where it lies over another window, and a lone inactive window casts none. Theme: Hyprland's shadows exactly as the theme sets them, no contact shadow. Flat: no shadows at all."
       },
       {
         "key": "shadowRange",
         "type": "integer",
         "label": "Shadow range",
-        "description": "How far the shadows reach, in pixels (the focused window's and the contact shadow).",
+        "description": "How far the contact shadow reaches in pixels (the focused window's glow uses 2.5× this).",
         "min": 4,
         "max": 80,
         "step": 1,
@@ -121,7 +177,7 @@
         "key": "shadowStrength",
         "type": "integer",
         "label": "Shadow strength",
-        "description": "Opacity of the contact shadow, percent; the focused window's shadow is twice this.",
+        "description": "Opacity of the contact shadow, percent (the focused window's glow uses 1.5× this, capped at 85%).",
         "min": 5,
         "max": 100,
         "step": 1,
@@ -133,6 +189,38 @@
         "label": "Shadow only where it lies over a window",
         "description": "On: the shadow fades out at the underlying window's outline and the part of the pane resting on the wallpaper casts nothing. Off: a full ring whenever the pane overlaps anything.",
         "defaultValue": true
+      },
+      {
+        "key": "glow",
+        "type": "enum",
+        "label": "Inner rim glow",
+        "options": [
+          { "value": "rim", "label": "Rim" },
+          { "value": "accent", "label": "Accent" },
+          { "value": "off", "label": "Off" }
+        ],
+        "defaultValue": "rim",
+        "description": "Hyprland 0.57 inner edge lighting on glass panes only (excluded from non-glass, Solid, Pure and fullscreen windows). Rim adds a subtle top-left glass catch-light; Accent tints the active glass rim with the theme accent."
+      },
+      {
+        "key": "glowRange",
+        "type": "integer",
+        "label": "Rim glow range",
+        "description": "How far the inner glass rim reaches inward from the edge, in pixels.",
+        "min": 4,
+        "max": 60,
+        "step": 1,
+        "defaultValue": 12
+      },
+      {
+        "key": "glowStrength",
+        "type": "integer",
+        "label": "Rim glow strength (%)",
+        "description": "Peak opacity of the active glass pane's inner rim light.",
+        "min": 5,
+        "max": 80,
+        "step": 1,
+        "defaultValue": 22
       },
       {
         "key": "alphaLight",
@@ -158,11 +246,11 @@
         "key": "milkyAlpha",
         "type": "integer",
         "label": "Milky look alpha (%)",
-        "description": "Terminal alpha in the milky look: frost still visible, text on a lighter ground.",
+        "description": "Terminal alpha in the milky look: calmer frosted ground halfway between Glass and Solid.",
         "min": 30,
         "max": 95,
         "step": 1,
-        "defaultValue": 65
+        "defaultValue": 84
       },
       {
         "key": "clearAlpha",
@@ -184,8 +272,8 @@
       {
         "key": "keyLooks",
         "type": "string",
-        "label": "Key: looks",
-        "description": "Cycles clear → sheer → native → contrast → block for the focused window (empty = no key).",
+        "label": "Key: looks & materials",
+        "description": "Cycles clear → pure → sheer → haze → acrylic → ice → prism → drops → aurora → ripple → liquid for the focused window (empty = no key).",
         "defaultValue": "SUPER + CTRL + ALT + G"
       },
       {

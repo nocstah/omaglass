@@ -1,16 +1,17 @@
 // Omaglass — the dropdown. Opened from the bar widget. Two pages:
-//   looks     — a scope switch (focused window / all windows), the looks in
-//               two sections with a one-line description each, the shadows
-//               mode. "All windows" applies the look to every glass window
-//               and makes it the default for windows opened from now on.
+//   looks     — a scope switch (focused window / all windows), Readability and
+//               Clear & Light rows, a 1-click 4x2 Materials grid (Hyprland
+//               0.57 native blur shaders + hyprglass Liquid bevel), plus quick
+//               controls for Shadows and Inner rim glow.
 //   settings  — every widget setting in manifest.json's schema, grouped in
-//               tabs and drawn by type (toggle, slider, button group). A
-//               change is written with `omarchy bar set`; the service turns
-//               that into a Hyprland reload on the spot, no restart.
+//               tabs and drawn by type (toggle, slider, button group or
+//               material chip grid). Changes write through `omarchy bar set`
+//               and reload Hyprland on the spot.
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Panel {
@@ -28,20 +29,39 @@ Panel {
   readonly property string currentLook: hostWidget ? String(hostWidget.look || "") : ""
   readonly property string currentTitle: hostWidget ? String(hostWidget.title || "") : ""
   readonly property string defaultLook: hostWidget ? String(hostWidget.defaultLook || "glass") : "glass"
+  readonly property string activeLook: root.scope === "all" ? root.defaultLook : root.currentLook
+
+  readonly property int milkyAlphaValue: Math.round(root.asNum(root.value("milkyAlpha"), 84))
+  readonly property int clearAlphaValue: Math.round(root.asNum(root.value("clearAlpha"), 45))
 
   readonly property var readability: [
-    { name: "glass", label: "Glass", text: "The theme's frost with the wallpaper behind it. The default." },
-    { name: "milky", label: "Milky", text: "The frost, but the terminal's own background lighter — text on a calmer ground." },
-    { name: "solid", label: "Solid", text: "Opaque in the theme colour. Maximum readability, no glass." },
+    { name: "glass", label: "Glass", text: "Smoked frosted glass over the wallpaper (adaptive darks, x-ray). The default." },
+    { name: "milky", label: "Milky", text: "Calmer frosted ground (" + root.milkyAlphaValue + "% alpha) — halfway to solid for heavy reading." },
+    { name: "solid", label: "Solid", text: "Opaque in the theme colour. Maximum readability, no blur or rim glow." },
   ]
-  readonly property var looks: [
-    { name: "clear", label: "Clear", text: "The wallpaper sharp through the pane, no frost. Windows beneath never show." },
-    { name: "pure", label: "Pure", text: "Super clear: the wallpaper exactly as it is behind the text. No frost, no tint, no terminal background." },
-    { name: "sheer", label: "Sheer", text: "The lightest frost; the wallpaper stays recognisable." },
-    { name: "native", label: "Native", text: "The terminal's own see-through look, no tint; only the wallpaper shows behind it." },
-    { name: "contrast", label: "Contrast", text: "hyprglass's high-contrast preset: stronger tint, refraction." },
-    { name: "block", label: "Block", text: "hyprglass's glass-block preset: lensing and chromatic aberration." },
+  readonly property var clearLooks: [
+    { name: "clear", label: "Clear", text: "Sharp wallpaper behind a " + root.clearAlphaValue + "% tinted ground, no blur." },
+    { name: "pure",  label: "Pure",  text: "Raw wallpaper and text only — no blur, no tint, no ground." },
+    { name: "sheer", label: "Sheer", text: "Light airy frost; the wallpaper stays recognisable." },
   ]
+  readonly property var materials: [
+    { name: "haze",    label: "Haze",    text: "Haze — pearlescent silk sheen over blur (x-ray safe, zero idle GPU)." },
+    { name: "acrylic", label: "Acrylic", text: "Acrylic — Hyprland 0.57 curved liquid-glass bevel with theme-matched tint." },
+    { name: "ice",     label: "Ice",     text: "Ice — Voronoi cracked-ice glass texture (x-ray safe, zero idle GPU)." },
+    { name: "prism",   label: "Prism",   text: "Prism — faceted crystal dispersion across the pane (zero idle GPU)." },
+    { name: "drops",   label: "Drops",   text: "Drops — raindrops on glass (static 0 GPU by default; toggle Animate in Blur)." },
+    { name: "aurora",  label: "Aurora",  text: "Aurora — theme-coloured light curtains (frozen 0 GPU by default; toggle Animate)." },
+    { name: "ripple",  label: "Ripple",  text: "Ripple — clean blur with interactive click/drag ripples (zero idle GPU)." },
+    { name: "liquid",  label: "Liquid",  text: "Liquid — hyprglass Apple bevel (pomme) with wallpaper-only x-ray." },
+  ]
+  property string hoveredMaterial: ""
+  readonly property string materialCaption: {
+    const key = root.hoveredMaterial !== "" ? root.hoveredMaterial : root.activeLook
+    for (let i = 0; i < root.materials.length; i++) {
+      if (root.materials[i].name === key) return root.materials[i].text
+    }
+    return "1-click Hyprland 0.57 blur shaders + Liquid (x-ray); hover to inspect."
+  }
 
   // ---- settings: the manifest's schema and defaults; `settings` (from the
   // bar widget, re-injected whenever shell.json changes) holds the overrides.
@@ -55,12 +75,30 @@ Panel {
   }
   readonly property var schema: (manifest && manifest.barWidget && manifest.barWidget.schema) ? manifest.barWidget.schema : []
   readonly property var defaults: (manifest && manifest.barWidget && manifest.barWidget.defaults) ? manifest.barWidget.defaults : ({})
+  function asBool(v, fb) {
+    if (v === undefined || v === null) return fb
+    if (typeof v === "boolean") return v
+    const t = String(v).trim().toLowerCase()
+    if (t === "true" || t === "1" || t === "on" || t === "yes") return true
+    if (t === "false" || t === "0" || t === "off" || t === "no" || t === "") return false
+    return fb
+  }
+  function asNum(v, fb) { const n = Number(v); return isFinite(n) ? n : fb }
   function value(key) {
     const s = root.settings || {}
     if (s[key] !== undefined && s[key] !== null) return s[key]
     return root.defaults ? root.defaults[key] : undefined
   }
-  readonly property string shadowsMode: String(root.value("shadows") || "contact")
+  readonly property string shadowsRaw: String(root.value("shadows") || "contact")
+  property string pendingShadows: ""
+  onShadowsRawChanged: pendingShadows = ""
+  readonly property string shadowsMode: pendingShadows !== "" ? pendingShadows : shadowsRaw
+
+  readonly property string glowRaw: String(root.value("glow") || "rim")
+  property string pendingGlow: ""
+  onGlowRawChanged: pendingGlow = ""
+  readonly property string glowMode: pendingGlow !== "" ? pendingGlow : glowRaw
+
   // Booleans and numbers go typed (`--json`); a bare value is stored as a
   // string, and the service would read "false" as true.
   function setOption(key, v) {
@@ -68,15 +106,17 @@ Panel {
     const typed = typeof v === "boolean" || typeof v === "number"
     root.bar.run("omarchy bar set io.github.nocstah.omaglass " + key + " " + Util.shellQuote(typed ? JSON.stringify(v) : String(v)) + (typed ? " --json" : ""))
   }
-  readonly property color panelForeground: root.bar ? root.bar.foreground : Color.popups.text
+  readonly property color panelForeground: root.bar ? root.bar.foreground : Commons.Color.popups.text
 
   // ---- pages and tabs
   property string page: "looks"
   property string tab: "Glass"
-  readonly property var tabs: ["Glass", "Shadows", "Alpha", "Widget"]
+  readonly property var tabs: ["Glass", "Blur", "Depth", "Alpha", "Widget"]
   readonly property var tabOf: ({
-    terminals: "Glass", background: "Glass", chilled: "Glass", layers: "Glass", nativeBlur: "Glass", frost: "Glass",
-    shadows: "Shadows", shadowRange: "Shadows", shadowStrength: "Shadows", shadowClip: "Shadows",
+    terminals: "Glass", background: "Glass", chilled: "Glass", layers: "Glass", frost: "Glass", noWobble: "Glass",
+    nativeBlur: "Blur", blurVariant: "Blur", blurIntensity: "Blur", blurAnimate: "Blur", proportionalBlur: "Blur",
+    shadows: "Depth", shadowRange: "Depth", shadowStrength: "Depth", shadowClip: "Depth",
+    glow: "Depth", glowRange: "Depth", glowStrength: "Depth",
     alphaLight: "Alpha", alphaDark: "Alpha", milkyAlpha: "Alpha", clearAlpha: "Alpha",
   })
   function entriesFor(t) {
@@ -96,9 +136,9 @@ Panel {
     if (root.scope !== "all") root.close()
   }
 
-  function open() { root.controller.show(); if (hostWidget && hostWidget.refresh) hostWidget.refresh() }
+  function open() { root.hoveredMaterial = ""; root.controller.show(); if (hostWidget && hostWidget.refresh) hostWidget.refresh() }
   function openFromHotkey() { open() }
-  function close() { root.controller.hide() }
+  function close() { root.hoveredMaterial = ""; root.controller.hide() }
   function toggle() { root.opened ? root.close() : root.open() }
 
   KeyboardPanel {
@@ -108,7 +148,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(360))
+    contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(column.implicitHeight)
 
     PanelKeyCatcher {
@@ -132,19 +172,21 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(2)
             Text {
+              textFormat: Text.PlainText
               text: root.page === "looks" ? "Glass" : "Glass settings"
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               font.family: Style.font.family
               font.pixelSize: Style.font.body
               font.bold: true
             }
             Text {
+              textFormat: Text.PlainText
               text: root.page === "looks"
                 ? (root.scope === "all"
                     ? "Every glass window, and new ones from now on"
-                    : (root.currentLook ? root.currentTitle.substring(0, 34) : "Focused window is not a glass window"))
+                    : (root.currentLook ? root.currentTitle.substring(0, 36) : "Focused window is not a glass window"))
                 : "Applied on the spot; each change reloads Hyprland's config"
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               opacity: 0.6
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
@@ -191,12 +233,12 @@ Panel {
         Column {
           visible: root.page === "looks"
           width: parent.width
-          spacing: Style.space(10)
+          spacing: Style.space(8)
 
           Repeater {
             model: [
-              { title: "Readability", items: root.readability },
-              { title: "Looks", items: root.looks },
+              { title: "Readability",   items: root.readability },
+              { title: "Clear & Light", items: root.clearLooks  },
             ]
             delegate: Column {
               required property var modelData
@@ -208,14 +250,12 @@ Panel {
                 delegate: Rectangle {
                   id: row
                   required property var modelData
-                  readonly property bool current: root.scope === "all"
-                    ? root.defaultLook === modelData.name
-                    : root.currentLook === modelData.name
+                  readonly property bool current: root.activeLook === modelData.name
                   width: column.width
-                  height: rowCol.implicitHeight + Style.space(12)
+                  height: rowCol.implicitHeight + Style.space(8)
                   radius: Style.space(6)
-                  color: current ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.18)
-                       : (rowMouse.containsMouse ? Qt.rgba(Color.popups.text.r, Color.popups.text.g, Color.popups.text.b, 0.06) : "transparent")
+                  color: current ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.18)
+                       : (rowMouse.containsMouse ? Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.06) : "transparent")
                   Column {
                     id: rowCol
                     anchors.left: parent.left
@@ -223,17 +263,19 @@ Panel {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: Style.space(10)
                     anchors.rightMargin: Style.space(10)
-                    spacing: Style.space(2)
+                    spacing: Style.space(1)
                     Text {
+                      textFormat: Text.PlainText
                       text: modelData.label + (row.current ? "  ·  current" : "")
-                      color: row.current ? Color.accent : Color.popups.text
+                      color: row.current ? Commons.Color.accent : Commons.Color.popups.text
                       font.family: Style.font.family
                       font.pixelSize: Style.font.body
                       font.bold: row.current
                     }
                     Text {
+                      textFormat: Text.PlainText
                       text: modelData.text
-                      color: Color.popups.text
+                      color: Commons.Color.popups.text
                       opacity: 0.65
                       width: parent.width
                       wrapMode: Text.WordWrap
@@ -253,9 +295,68 @@ Panel {
             }
           }
 
+          // ---- 1-click Materials grid (Hyprland 0.57 shaders + hyprglass Liquid)
+          Column {
+            width: parent.width
+            spacing: Style.space(6)
+            PanelSectionHeader { text: "Materials" }
+            Grid {
+              columns: 4
+              spacing: Style.space(6)
+              width: parent.width
+              Repeater {
+                model: root.materials
+                delegate: Rectangle {
+                  id: matChip
+                  required property var modelData
+                  readonly property bool current: root.activeLook === modelData.name
+                  width: Math.floor((column.width - Style.space(6) * 3) / 4)
+                  height: Style.space(30)
+                  radius: Style.space(6)
+                  color: current
+                    ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.24)
+                    : (matMouse.containsMouse
+                        ? Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.11)
+                        : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.05))
+                  border.width: current ? 1 : 0
+                  border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.60)
+                  Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+                  Text {
+                    textFormat: Text.PlainText
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    color: matChip.current ? Commons.Color.accent : Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: matChip.current
+                  }
+                  MouseArea {
+                    id: matMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: root.hoveredMaterial = modelData.name
+                    onExited: if (root.hoveredMaterial === modelData.name) root.hoveredMaterial = ""
+                    onClicked: root.apply(modelData.name)
+                  }
+                }
+              }
+            }
+            Text {
+              textFormat: Text.PlainText
+              text: root.materialCaption
+              color: Commons.Color.popups.text
+              opacity: 0.65
+              width: parent.width
+              wrapMode: Text.WordWrap
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+          }
+
           PanelSeparator { width: parent.width }
 
-          // ---- the setting worth reaching for from here, plus the way in
+          // ---- quick depth controls (Shadows + Hyprland 0.57 Rim glow)
           Item {
             width: parent.width
             height: Math.max(shadowsLabel.height, shadowsGroup.height)
@@ -265,16 +366,18 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
               Text {
+                textFormat: Text.PlainText
                 text: "Shadows"
-                color: Color.popups.text
+                color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
               }
               Text {
+                textFormat: Text.PlainText
                 text: root.shadowsMode === "flat" ? "None at all"
                     : root.shadowsMode === "theme" ? "The theme's own, no contact shadow"
-                    : "Theme's on the focused window, contact shadow where a pane covers another"
-                color: Color.popups.text
+                    : "Focused glow, contact shadow over windows"
+                color: Commons.Color.popups.text
                 opacity: 0.6
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
@@ -289,15 +392,85 @@ Panel {
               options: ["Contact", "Theme", "Flat"]
               value: root.shadowsMode === "flat" ? "Flat" : root.shadowsMode === "theme" ? "Theme" : "Contact"
               focusable: false
-              onChanged: function(v) { root.setOption("shadows", v.toLowerCase()) }
+              onChanged: function(v) { const m = v.toLowerCase(); root.pendingShadows = m; root.setOption("shadows", m) }
             }
           }
+
           Item {
             width: parent.width
-            height: settingsButton.height
+            height: Math.max(glowLabel.height, glowGroup.height)
+            Column {
+              id: glowLabel
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+              Text {
+                textFormat: Text.PlainText
+                text: "Rim glow"
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+              }
+              Text {
+                textFormat: Text.PlainText
+                text: root.glowMode === "off" ? "Off (or theme's own)"
+                    : root.glowMode === "accent" ? "Theme accent edge aura on glass panes"
+                    : "Subtle glass catch-light on active panes"
+                color: Commons.Color.popups.text
+                opacity: 0.6
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                width: Math.max(80, column.width - glowGroup.width - Style.space(12))
+                wrapMode: Text.WordWrap
+              }
+            }
+            ButtonGroup {
+              id: glowGroup
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              options: ["Rim", "Accent", "Off"]
+              value: root.glowMode === "off" ? "Off" : root.glowMode === "accent" ? "Accent" : "Rim"
+              focusable: false
+              onChanged: function(v) { const m = v.toLowerCase(); root.pendingGlow = m; root.setOption("glow", m) }
+            }
+          }
+
+          // ---- footer: quick jump to Blur tuning + settings cog
+          Item {
+            width: parent.width
+            height: Math.max(tuneChip.height, settingsButton.height)
+            Rectangle {
+              id: tuneChip
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              height: settingsButton.height
+              width: tuneChipLabel.implicitWidth + Style.space(16)
+              radius: Style.space(6)
+              color: tuneMouse.containsMouse
+                ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.22)
+                : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.08)
+              Text {
+                id: tuneChipLabel
+                textFormat: Text.PlainText
+                anchors.centerIn: parent
+                text: "Tune materials & intensity ▸"
+                color: Commons.Color.accent
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+              MouseArea {
+                id: tuneMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: { root.tab = "Blur"; root.page = "settings" }
+              }
+            }
             PanelActionButton {
               id: settingsButton
               anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
               iconText: "󰒓"
               tooltipText: "Settings"
               foreground: root.panelForeground
@@ -321,12 +494,10 @@ Panel {
               required property var modelData
               readonly property var e: modelData
               readonly property var v: root.value(modelData.key)
-              // What the control shows between the write and the shell
-              // handing the new value back (a second or so): the value just
-              // chosen, so a slider does not snap back meanwhile.
               property var pending: undefined
               onVChanged: pending = undefined
               readonly property var shown: pending !== undefined ? pending : v
+              readonly property bool wideEnum: srow.e.type === "enum" && (srow.e.options || []).length > 3
               width: column.width
               spacing: Style.space(2)
 
@@ -343,15 +514,17 @@ Panel {
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: Style.space(2)
                   Text {
+                    textFormat: Text.PlainText
                     text: srow.e.label || srow.e.key
-                    color: Color.popups.text
+                    color: Commons.Color.popups.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                   }
                   Text {
+                    textFormat: Text.PlainText
                     text: srow.e.description || ""
                     visible: text !== ""
-                    color: Color.popups.text
+                    color: Commons.Color.popups.text
                     opacity: 0.6
                     width: parent.width
                     wrapMode: Text.WordWrap
@@ -363,10 +536,10 @@ Panel {
                   id: bSwitch
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  checked: srow.shown === true
+                  checked: root.asBool(srow.shown, false)
                   foreground: root.panelForeground
-                  accent: Color.accent
-                  onToggled: { const next = !(srow.shown === true); srow.pending = next; root.setOption(srow.e.key, next) }
+                  accent: Commons.Color.accent
+                  onToggled: { const next = !root.asBool(srow.shown, false); srow.pending = next; root.setOption(srow.e.key, next) }
                 }
               }
 
@@ -380,16 +553,18 @@ Panel {
                   height: iLabel.height
                   Text {
                     id: iLabel
+                    textFormat: Text.PlainText
                     anchors.left: parent.left
                     text: srow.e.label || srow.e.key
-                    color: Color.popups.text
+                    color: Commons.Color.popups.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                   }
                   Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
-                    text: String(Math.round(iSlider.dragging ? iSlider.liveValue : Number(srow.shown)))
-                    color: Color.accent
+                    text: String(Math.round(iSlider.dragging ? iSlider.liveValue : root.asNum(srow.shown, 0)))
+                    color: Commons.Color.accent
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                     font.bold: true
@@ -403,13 +578,14 @@ Panel {
                   maximum: Number(srow.e.max !== undefined ? srow.e.max : 100)
                   step: Number(srow.e.step !== undefined ? srow.e.step : 1)
                   integer: true
-                  value: Number(srow.shown)
+                  value: root.asNum(srow.shown, Number(srow.e.min !== undefined ? srow.e.min : 0))
                   onReleased: function(x) { const n = Math.round(x); srow.pending = n; root.setOption(srow.e.key, n) }
                 }
                 Text {
+                  textFormat: Text.PlainText
                   text: srow.e.description || ""
                   visible: text !== ""
-                  color: Color.popups.text
+                  color: Commons.Color.popups.text
                   opacity: 0.6
                   width: parent.width
                   wrapMode: Text.WordWrap
@@ -418,10 +594,9 @@ Panel {
                 }
               }
 
-              // ---- enum: label with the button group on the right, the
-              // description underneath at full width
+              // ---- compact enum (<= 3 options): inline ButtonGroup
               Column {
-                visible: srow.e.type === "enum"
+                visible: srow.e.type === "enum" && !srow.wideEnum
                 width: parent.width
                 spacing: Style.space(2)
                 Item {
@@ -429,10 +604,11 @@ Panel {
                   height: Math.max(eLabel.height, eGroup.height)
                   Text {
                     id: eLabel
+                    textFormat: Text.PlainText
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     text: srow.e.label || srow.e.key
-                    color: Color.popups.text
+                    color: Commons.Color.popups.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                   }
@@ -457,9 +633,75 @@ Panel {
                   }
                 }
                 Text {
+                  textFormat: Text.PlainText
                   text: srow.e.description || ""
                   visible: text !== ""
-                  color: Color.popups.text
+                  color: Commons.Color.popups.text
+                  opacity: 0.6
+                  width: parent.width
+                  wrapMode: Text.WordWrap
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                }
+              }
+
+              // ---- wide enum (> 3 options): 4-column chip grid
+              Column {
+                visible: srow.wideEnum
+                width: parent.width
+                spacing: Style.space(6)
+                Text {
+                  textFormat: Text.PlainText
+                  text: srow.e.label || srow.e.key
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.body
+                }
+                Grid {
+                  columns: 4
+                  spacing: Style.space(6)
+                  width: parent.width
+                  Repeater {
+                    model: srow.e.options || []
+                    delegate: Rectangle {
+                      id: chip
+                      required property var modelData
+                      readonly property bool selected: String(modelData.value) === String(srow.shown)
+                      width: Math.floor((srow.width - Style.space(6) * 3) / 4)
+                      height: Style.space(28)
+                      radius: Style.space(6)
+                      color: selected
+                        ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.24)
+                        : (chipMouse.containsMouse
+                            ? Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.10)
+                            : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.05))
+                      border.width: selected ? 1 : 0
+                      border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.55)
+                      Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+                      Text {
+                        textFormat: Text.PlainText
+                        anchors.centerIn: parent
+                        text: modelData.label || String(modelData.value)
+                        color: chip.selected ? Commons.Color.accent : Commons.Color.popups.text
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.caption
+                        font.bold: chip.selected
+                      }
+                      MouseArea {
+                        id: chipMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { srow.pending = modelData.value; root.setOption(srow.e.key, modelData.value) }
+                      }
+                    }
+                  }
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  text: srow.e.description || ""
+                  visible: text !== ""
+                  color: Commons.Color.popups.text
                   opacity: 0.6
                   width: parent.width
                   wrapMode: Text.WordWrap
@@ -478,24 +720,27 @@ Panel {
                   height: sLabel.height
                   Text {
                     id: sLabel
+                    textFormat: Text.PlainText
                     anchors.left: parent.left
                     text: srow.e.label || srow.e.key
-                    color: Color.popups.text
+                    color: Commons.Color.popups.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                   }
                   Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     text: String(srow.shown === undefined ? "" : srow.shown)
-                    color: Color.accent
+                    color: Commons.Color.accent
                     font.family: Style.font.family
                     font.pixelSize: Style.font.body
                     font.bold: true
                   }
                 }
                 Text {
+                  textFormat: Text.PlainText
                   text: (srow.e.description ? srow.e.description + " " : "") + "Change it with: omarchy bar set io.github.nocstah.omaglass " + srow.e.key + " \"SUPER + …\""
-                  color: Color.popups.text
+                  color: Commons.Color.popups.text
                   opacity: 0.6
                   width: parent.width
                   wrapMode: Text.WordWrap

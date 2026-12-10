@@ -20,6 +20,11 @@ BarWidget {
   moduleName: "io.github.nocstah.omaglass"
 
   readonly property bool hideWhenIdle: String(setting("hideWhenIdle", false)).toLowerCase() === "true"
+  function plainText(s) { return String(s || "").replace(/</g, "\u2039").replace(/>/g, "\u203a") }
+  function normalizeLook(name) {
+    const legacy = { native: "clear", hypr: "acrylic", contrast: "liquid", block: "prism" }
+    return legacy[name] || name
+  }
 
   // The theme's blue, read from the active theme's colors.toml (fallbacks:
   // `blue`, ANSI `color4`, the accent, a fixed blue). Same as Omachill.
@@ -61,8 +66,9 @@ BarWidget {
   implicitHeight: shown ? button.implicitHeight : 0
   visible: shown
 
+  property bool refreshQueued: false
   function refresh() {
-    if (activeProc.running) return
+    if (activeProc.running) { refreshQueued = true; return }
     activeProc.running = true
   }
 
@@ -115,7 +121,7 @@ BarWidget {
             const m = n.match(/^glass_([a-z]+)$/)
             if (m) found = m[1]
           }
-          if (found) look = found
+          if (found) look = root.normalizeLook(found)
           else if (enabled && !disabled) look = "glass"
           title = String(w.title || w.class || "")
         } catch (e) {
@@ -124,6 +130,10 @@ BarWidget {
         root.look = look
         root.title = title
         defaultFile.reload()
+        if (root.refreshQueued) {
+          root.refreshQueued = false
+          Qt.callLater(root.refresh)
+        }
       }
     }
   }
@@ -135,7 +145,7 @@ BarWidget {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.defaultLook = String(text() || "glass").trim() || "glass"
+    onLoaded: root.defaultLook = root.normalizeLook(String(text() || "glass").trim() || "glass")
     onLoadFailed: root.defaultLook = "glass"
   }
 
@@ -162,8 +172,8 @@ BarWidget {
     active: root.active
     activeColor: root.themeBlue
     tooltipText: root.glassWindow
-      ? "Glass: " + root.look + " — " + root.title + "\nclick: choose a look · middle-click: next look"
-      : (root.title ? root.title + " is not a glass window" : "No focused window")
+      ? "Glass: " + root.look + " — " + root.plainText(root.title) + "\nclick: choose a look · middle-click: next look"
+      : (root.title ? root.plainText(root.title) + " is not a glass window" : "No focused window")
     onPressed: function(b) {
       if (b === Qt.MiddleButton) root.cycle(false)
       else root.togglePanel()

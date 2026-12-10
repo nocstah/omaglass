@@ -22,8 +22,8 @@
 //                                      engine), loader removed
 //
 // After an inject it probes for the hyprglass plugin once and raises a
-// notification if it is missing: the rules still apply, the material does
-// not.
+// notification if it is missing: Omaglass still runs standalone using
+// Hyprland 0.57's native blur materials and inner rim glow.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -57,12 +57,10 @@ Item {
   property bool injected: false
 
   // One stamp per Service instance, handed to the engine and checked by the
-  // unload below. When the shell hot-reloads this plugin (any write under
-  // its directory), the old instance's detached `omaglass.unload()` races
-  // the new instance's inject — and when it loses, it tears down the fresh
-  // engine: no key, no bar toggle, and the next `hyprctl reload` hands
-  // SUPER + SHIFT + C back to the Calendar webapp. Seen 2026-09-02. With the
-  // stamp, a stale unload finds a newer engine and leaves it alone.
+  // unload below. When the shell reloads this plugin, the old instance's
+  // detached `omaglass.unload()` can race the new instance's inject — and
+  // when it loses, it would tear down the fresh engine's rules and keybinds.
+  // With the stamp, a stale unload finds a newer engine and leaves it alone.
   readonly property string generation: String(Date.now()) + "-" + String(Math.floor(Math.random() * 1e9))
 
   // ---- settings -----------------------------------------------------------
@@ -164,15 +162,23 @@ Item {
       background: asBool(pick("background", true), true),
       chilled: asBool(pick("chilled", true), true),
       layers: asBool(pick("layers", true), true),
-      nativeBlur: asBool(pick("nativeBlur", true), true),
       frost: asNum(pick("frost", 30), 30),
+      noWobble: asBool(pick("noWobble", true), true),
+      nativeBlur: asBool(pick("nativeBlur", true), true),
+      blurVariant: String(pick("blurVariant", "kawase")),
+      blurIntensity: asNum(pick("blurIntensity", 50), 50),
+      blurAnimate: asBool(pick("blurAnimate", false), false),
+      proportionalBlur: asBool(pick("proportionalBlur", false), false),
       shadows: String(pick("shadows", "contact")),
       shadowRange: asNum(pick("shadowRange", 28), 28),
       shadowStrength: asNum(pick("shadowStrength", 28), 28),
       shadowClip: asBool(pick("shadowClip", true), true),
+      glow: String(pick("glow", "rim")),
+      glowRange: asNum(pick("glowRange", 12), 12),
+      glowStrength: asNum(pick("glowStrength", 22), 22),
       alphaLight: asNum(pick("alphaLight", 72), 72),
       alphaDark: asNum(pick("alphaDark", 62), 62),
-      milkyAlpha: asNum(pick("milkyAlpha", 65), 65),
+      milkyAlpha: asNum(pick("milkyAlpha", 84), 84),
       clearAlpha: asNum(pick("clearAlpha", 45), 45),
       keyReadability: String(pick("keyReadability", "SUPER + CTRL + G")),
       keyLooks: String(pick("keyLooks", "SUPER + CTRL + ALT + G")),
@@ -187,9 +193,13 @@ Item {
   function luaOpts(s) {
     const b = function(v) { return v ? "true" : "false" }
     return "GLASS_OPTS = { terminals = " + b(s.terminals) + ", background = " + b(s.background)
-      + ", chilled = " + b(s.chilled) + ", layers = " + b(s.layers) + ", native_blur = " + b(s.nativeBlur) + ", frost = " + s.frost
+      + ", chilled = " + b(s.chilled) + ", layers = " + b(s.layers) + ", frost = " + s.frost
+      + ", no_wobble = " + b(s.noWobble) + ", native_blur = " + b(s.nativeBlur)
+      + ", blur_variant = " + luaString(s.blurVariant) + ", blur_intensity = " + s.blurIntensity
+      + ", blur_animate = " + b(s.blurAnimate) + ", proportional_blur = " + b(s.proportionalBlur)
       + ", shadows = " + luaString(s.shadows) + ", shadow_range = " + s.shadowRange + ", shadow_strength = " + s.shadowStrength
       + ", shadow_clip = " + b(s.shadowClip)
+      + ", glow = " + luaString(s.glow) + ", glow_range = " + s.glowRange + ", glow_strength = " + s.glowStrength
       + ", alpha_light = " + s.alphaLight + ", alpha_dark = " + s.alphaDark
       + ", milky_alpha = " + s.milkyAlpha + ", clear_alpha = " + s.clearAlpha
       + ", key_readability = " + luaString(s.keyReadability) + ", key_looks = " + luaString(s.keyLooks)
@@ -258,8 +268,8 @@ Item {
     }
   }
 
-  // Once per service: is the hyprglass plugin there? Without it the rules
-  // still apply but there is no material — say so, once.
+  // Once per service: is the hyprglass plugin loaded? Without it Omaglass
+  // falls back to Hyprland 0.57 native blur — say so, once.
   property bool probed: false
   Process {
     id: probeProc
@@ -268,8 +278,8 @@ Item {
     stdout: StdioCollector { id: probeOut; waitForEnd: true }
     onExited: function(code) {
       if (code === 0 && String(probeOut.text || "").indexOf("ok") === 0) return
-      Quickshell.execDetached(["omarchy-notification-send", "-u", "normal", "Omaglass: hyprglass plugin not loaded",
-        "Terminals will not be glass until it is. See the plugin README for the two-line install."])
+      Quickshell.execDetached(["omarchy-notification-send", "-u", "normal", "Omaglass: using Hyprland native glass",
+        "hyprglass is not loaded — terminals are using Hyprland 0.57 native blur. Install hyprglass for per-window x-ray presets and contact shadows."])
     }
   }
 
@@ -322,12 +332,10 @@ Item {
   }
 
   Component.onDestruction: {
-    // Disable / remove / shell restart: leave the compositor as we found it
-    // (minus the Calendar key the engine displaced — a `hyprctl reload`
-    // brings that back). Only OUR engine, though: on a plugin hot-reload the
-    // replacement instance may already have injected a newer one.
-    // The loader goes too: a reload after this must not resurrect an engine
-    // for a plugin that was disabled or removed.
+    // Disable / remove / shell restart: leave the compositor as we found it.
+    // Only OUR engine, though: on a plugin reload the replacement instance may
+    // already have injected a newer one. The loader goes too: a reload after
+    // this must not resurrect an engine for a plugin that was disabled or removed.
     Quickshell.execDetached(["bash", "-c",
       "rm -f " + shellQuote(loaderPath) + "; exec hyprctl eval " + shellQuote(
         "if type(omaglass) == 'table' and omaglass.unload and omaglass.generation == "

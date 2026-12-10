@@ -66,18 +66,26 @@ case ${1:-} in
     mode=$(theme_mode)
     pct=$(sed -n "/^\[colors-$mode\]/,/^\[/s/^alpha=\([0-9.]*\).*/\1/p" "$FOOT_INI" | head -1)
     [[ -n $pct ]] || exit 0
-    pct=$(awk -v a="$pct" 'BEGIN{printf "%d", a*100}')
+    pct=$(awk -v a="$pct" 'BEGIN{printf "%d", a*100+0.5}')
     bg=$(theme_bg "$mode")
     # Every foot window except Omarchy's org.omarchy.* TUI popups: those are
     # drawn opaque on purpose (foot-popup-opaque), and retinting them here on
     # every reload turned them into the premultiplied dark slab (2026-09-08).
-    # Foot under other app-ids (the pad-* scratch pads) is a terminal and
-    # gets the glass alpha like a plain foot. A window in a per-window look
-    # (glass_<look> tag) keeps that look's alpha: a plain reload leaves
-    # per-window choices alone, and the engine re-applies looks itself on a
-    # theme change.
-    pids=$(hyprctl clients -j 2>/dev/null | jq -r '.[] | select((.class | startswith("org.omarchy.") | not) and ((.tags // []) | any(startswith("glass_")) | not)) | .pid')
-    [[ -n $pids ]] && pids=$(comm -12 <(pgrep -x foot | sort) <(tr ' ' '\n' <<<"$pids" | sort)) || pids=$(pgrep -x foot)
+    # Foot under other app-ids (pad-* scratch pads, omarelay.terminal.*) is a
+    # terminal and gets the glass alpha like a plain foot. A window in a
+    # per-window look (glass_<look> tag) keeps that look's alpha: a plain
+    # reload leaves per-window choices alone, and the engine re-applies looks
+    # itself on a theme change. Fall back to pgrep only if hyprctl failed, NOT
+    # when every open window happens to carry a glass_<look> tag.
+    pids=""
+    if clients_json=$(hyprctl clients -j 2>/dev/null) && [[ -n $clients_json ]]; then
+      raw_pids=$(jq -r '.[] | select((.class | startswith("org.omarchy.") | not) and ((.tags // []) | any(startswith("glass_")) | not)) | .pid' <<<"$clients_json" 2>/dev/null)
+      if [[ -n $raw_pids ]]; then
+        pids=$(comm -12 <(pgrep -x foot | sort -u) <(sort -u <<<"$raw_pids"))
+      fi
+    else
+      pids=$(pgrep -x foot)
+    fi
     for pid in $pids; do pty_write "$pid" "$(printf '\033]11;[%d]#%s\007' "$pct" "$bg")"; done
     ;;
   *)
