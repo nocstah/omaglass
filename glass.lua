@@ -416,10 +416,13 @@ end
 local function is_glass(w)
   if not w or not w.mapped then return false end
   local t = tags_of(w)
+  local has_glass = false
   for i = 1, #t do
     local n = tostring(t[i]):gsub("%*$", "")
-    if n == "hyprglass_enabled" or n:match("^glass_") then return true end
+    if n == "omaglass_ignore" then return false end
+    if n == "hyprglass_enabled" or n:match("^glass_") then has_glass = true end
   end
+  if has_glass then return true end
   return opt("terminals", true) and is_terminal_class(w.class)
 end
 

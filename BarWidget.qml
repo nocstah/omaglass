@@ -113,16 +113,19 @@ BarWidget {
         try {
           const w = JSON.parse(String(activeOut.text || "{}"))
           const tags = Array.isArray(w.tags) ? w.tags : []
-          let enabled = false, disabled = false, found = ""
+          let enabled = false, disabled = false, ignored = false, found = ""
           for (let t = 0; t < tags.length; t++) {
             const n = String(tags[t]).replace(/\*$/, "")
-            if (n === "hyprglass_enabled") enabled = true
+            if (n === "omaglass_ignore") ignored = true
+            else if (n === "hyprglass_enabled") enabled = true
             else if (n === "hyprglass_disabled") disabled = true
             const m = n.match(/^glass_([a-z]+)$/)
             if (m) found = m[1]
           }
-          if (found) look = root.normalizeLook(found)
-          else if (enabled && !disabled) look = "glass"
+          if (!ignored) {
+            if (found) look = root.normalizeLook(found)
+            else if (enabled && !disabled) look = "glass"
+          }
           title = String(w.title || w.class || "")
         } catch (e) {
           console.warn("[omaglass] activewindow parse failed: " + e)
